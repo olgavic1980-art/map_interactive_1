@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Taste of Britain — Interactive Food Map</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f7f3eb;
+  --surface: #fffdf8;
+  --ink: #243b35;
+  --muted: #64746c;
+  --accent: #a34328;
+  --accent-dark: #80311d;
+  --line: #e3ded1;
+  --green: #2e6150;
+  --map-water: #eaf3f4;
+  --shadow: 0 12px 32px rgba(36, 59, 53, 0.1);
+  --radius: 22px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.6;
+}
+button { font: inherit; cursor: pointer; }
+button:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid #286fba;
+  outline-offset: 3px;
+}
+[hidden] { display: none !important; }
+
+.page {
+  max-width: 1400px;
+  margin: auto;
+  padding: 20px;
+}
+.hero {
+  text-align: center;
+  padding: 10px 0 20px;
+}
+.eyebrow {
+  margin: 0 0 8px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0 0 10px;
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  letter-spacing: -0.03em;
+}
+.intro {
+  max-width: 700px;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.map-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  background-image: url("assets/britain-map.jpg");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  background-color: var(--map-water);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.water-label {
+  position: absolute;
+  color: #567b83;
+  font-size: clamp(12px, 1.5vw, 18px);
+  font-style: italic;
+  font-weight: 600;
+  pointer-events: none;
+  text-shadow: 0 0 8px rgba(234, 243, 244, 0.9);
+}
+
+.city-marker {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--green);
+  border: 2px solid white;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.city-label {
+  position: absolute;
+  color: #2e443b;
+  font-size: clamp(11px, 1.3vw, 16px);
+  font-weight: 700;
+  transform: translate(-50%, -100%);
+  margin-top: -8px;
+  pointer-events: none;
+  text-shadow: 0 0 6px rgba(234, 243, 244, 0.95), 0 0 6px rgba(234, 243, 244, 0.95);
+  white-space: nowrap;
+}
+
+.dish-thumbnail {
+  position: absolute;
+  width: clamp(50px, 6vw, 80px);
+  height: clamp(50px, 6vw, 80px);
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid white;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+  transform: translate(-50%, -50%);
+  background: #ece6d9;
+}
+.dish-thumbnail:hover {
+  transform: translate(-50%, -50%) scale(1.15);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  z-index: 10;
+}
+.dish-thumbnail:focus-visible {
+  outline: 3px solid #286fba;
+  outline-offset: 3px;
+}
+.dish-thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dish-thumbnail .fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(20px, 3vw, 32px);
+  background: linear-gradient(135deg, #eee6d5, #e1eadc);
+}
+.dish-number {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  width: 22px;
+  height: 22px;
+  background: var(--accent);
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  border: 2px solid white;
+  pointer-events: none;
+}
+
+dialog {
+  width: min(700px, calc(100% - 30px));
+  max-height: 90vh;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 100px rgba(0, 0, 0, 0.4);
+}
+dialog::backdrop {
+  background: rgba(18, 31, 27, 0.75);
+}
+.dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.close-button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  color: var(--ink);
+  font-size: 1.3rem;
+}
+.dialog-body {
+  padding: 24px;
+}
+.dialog-image {
+  width: 100%;
+  max-height: 300px;
+  object-fit: contain;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  background: #ece6d9;
+}
+.dialog-image .fallback {
+  width: 100%;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 4rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #eee6d5, #e1eadc);
+}
+.country-tag {
+  display: inline-block;
+  padding: 4px 12px;
+  background: var(--accent);
+  color: white;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.dialog-body h3 {
+  margin: 20px 0 10px;
+  font-size: 1.1rem;
+  color: var(--accent-dark);
+}
+.dialog-body p {
+  margin: 0 0 12px;
+}
+.dialog-body ul, .dialog-body ol {
+  padding-left: 24px;
+  margin: 0 0 12px;
+}
+.dialog-body li {
+  margin: 6px 0;
+}
+
+/* Аудио-кнопки */
+.audio-controls {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.listen-button {
+  padding: 10px 20px;
+  background: var(--accent);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  transition: background 0.15s;
+}
+.listen-button:hover {
+  background: var(--accent-dark);
+}
+.listen-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.stop-button {
+  padding: 10px 20px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.stop-button:hover {
+  background: #f5f5f5;
+}
+.stop-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.speech-status {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 0.87rem;
+  min-height: 1.4em;
+}
+
+.dish-list {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.dish-list-button {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: white;
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.dish-list-button:hover {
+  background: #eeeade;
+}
+
+@media (max-width: 700px) {
+  .page { padding: 12px; }
+  .dialog-body { padding: 18px; }
+  .dish-thumbnail {
+    width: 45px;
+    height: 45px;
+  }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="hero">
+    <p class="eyebrow">Food • Culture • English</p>
+    <h1>A Taste of Britain</h1>
+    <p class="intro">
+      Click on a dish image on the map to discover its story, origin and recipe.
+    </p>
+  </header>
+
+  <div class="map-container" role="img" aria-label="Interactive food map of Great Britain">
+    <div class="map-overlay">
+      <div class="water-label" style="left: 65%; top: 42%;">North Sea</div>
+      <div class="water-label" style="left: 22%; top: 53%;">Irish Sea</div>
+      <div class="water-label" style="left: 39%; top: 94%;">English Channel</div>
+      <div class="water-label" style="left: 7%; top: 72%;">Atlantic Ocean</div>
+
+      <div class="city-marker" style="left: 28.3%; top: 29.2%;"></div>
+      <div class="city-label" style="left: 28.3%; top: 29.2%;">Glasgow</div>
+
+      <div class="city-marker" style="left: 27.5%; top: 59.2%;"></div>
+      <div class="city-label" style="left: 27.5%; top: 59.2%;">Liverpool</div>
+
+      <div class="city-marker" style="left: 34.2%; top: 65.8%;"></div>
+      <div class="city-label" style="left: 34.2%; top: 65.8%;">Birmingham</div>
+
+      <div class="city-marker" style="left: 41.3%; top: 77.5%;"></div>
+      <div class="city-label" style="left: 41.3%; top: 77.5%;">London</div>
+
+      <div class="dish-thumbnail" data-dish="chicken-tikka-masala"
+           role="button" tabindex="0"
+           aria-label="4. Chicken Tikka Masala. Click to open food story."
+           style="left: 23.3%; top: 32.5%;">
+        <img src="assets/chicken-tikka-masala.jpg" alt="Chicken Tikka Masala">
+        <div class="dish-number">4</div>
+      </div>
+
+      <div class="dish-thumbnail" data-dish="sweet-and-sour-pork"
+           role="button" tabindex="0"
+           aria-label="6. Sweet and Sour Pork. Click to open food story."
+           style="left: 23.3%; top: 61.7%;">
+        <img src="assets/sweet-and-sour-pork.jpg" alt="Sweet and Sour Pork">
+        <div class="dish-number">6</div>
+      </div>
+
+      <div class="dish-thumbnail" data-dish="jerk-chicken"
+           role="button" tabindex="0"
+           aria-label="3. Jerk Chicken. Click to open food story."
+           style="left: 33.3%; top: 73.3%;">
+        <img src="assets/jerk-chicken.jpg" alt="Jerk Chicken">
+        <div class="dish-number">3</div>
+      </div>
+
+      <div class="dish-thumbnail" data-dish="fish-and-chips"
+           role="button" tabindex="0"
+           aria-label="1. Fish and Chips. Click to open food story."
+           style="left: 46.7%; top: 70%;">
+        <img src="assets/fish-and-chips.jpg" alt="Fish and Chips">
+        <div class="dish-number">1</div>
+      </div>
+
+      <div class="dish-thumbnail" data-dish="doner-kebab"
+           role="button" tabindex="0"
+           aria-label="2. Doner Kebab. Click to open food story."
+           style="left: 48.3%; top: 78.3%;">
+        <img src="assets/doner-kebab.jpg" alt="Doner Kebab">
+        <div class="dish-number">2</div>
+      </div>
+
+      <div class="dish-thumbnail" data-dish="spaghetti-bolognese"
+           role="button" tabindex="0"
+           aria-label="5. Spaghetti Bolognese. Click to open food story."
+           style="left: 45.8%; top: 86.7%;">
+        <img src="assets/spaghetti-bolognese.jpg" alt="Spaghetti Bolognese">
+        <div class="dish-number">5</div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="dish-list" aria-label="List of dishes">
+    <button class="dish-list-button" data-dish="fish-and-chips">1. Fish and Chips</button>
+    <button class="dish-list-button" data-dish="doner-kebab">2. Doner Kebab</button>
+    <button class="dish-list-button" data-dish="jerk-chicken">3. Jerk Chicken</button>
+    <button class="dish-list-button" data-dish="chicken-tikka-masala">4. Chicken Tikka Masala</button>
+    <button class="dish-list-button" data-dish="spaghetti-bolognese">5. Spaghetti Bolognese</button>
+    <button class="dish-list-button" data-dish="sweet-and-sour-pork">6. Sweet and Sour Pork</button>
+  </nav>
+</main>
+
+<dialog id="food-dialog" aria-labelledby="dialog-title">
+  <div class="dialog-header">
+    <h2 id="dialog-title">Food Story</h2>
+    <button class="close-button" id="close-dialog" type="button" aria-label="Close">✕</button>
+  </div>
+  <div class="dialog-body">
+    <div id="dialog-image-container"></div>
+    <span class="country-tag" id="dialog-country"></span>
+    <p id="dialog-origin" style="color: var(--muted); font-size: 0.9rem; margin-bottom: 16px;"></p>
+
+    <div class="audio-controls">
+      <button class="listen-button" id="listen-button" type="button">🔊 Listen to the story</button>
+      <button class="stop-button" id="stop-button" type="button" disabled>⏹ Stop</button>
+    </div>
+    <p class="speech-status" id="speech-status" role="status"></p>
+
+    <h3>The Story</h3>
+    <div id="dialog-history"></div>
+
+    <h3>Quick Recipe</h3>
+    <ol id="dialog-recipe"></ol>
+
+    <h3>Did You Know?</h3>
+    <p id="dialog-fact"></p>
+
+    <h3>Kitchen Safety</h3>
+    <p id="dialog-safety"></p>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+
+const dishes = [
+  {
+    id: "fish-and-chips",
+    number: 1,
+    title: "Fish and Chips",
+    country: "United Kingdom",
+    city: "London",
+    icon: "🐟",
+    image: "assets/fish-and-chips.jpg",
+    imageAlt: "Battered white fish served with thick chips and a lemon wedge.",
+    summary: "Crispy fish and golden chips: a classic British takeaway meal.",
+    origin: "A British favourite with roots in 19th-century London and Lancashire.",
+    history: [
+      "Fish and chips became popular in Britain during the 19th century.",
+      "Fried fish was sold in London, while fried potatoes became familiar across the country.",
+      "Jewish communities helped develop the fried-fish tradition in Britain."
+    ],
+    shortRecipe: [
+      "Cut potatoes into thick chips, toss with oil and salt, bake at 220°C for 35 minutes.",
+      "Mix flour, baking powder and cold sparkling water to make a thick batter.",
+      "Coat fish fillets in batter and bake for 20 minutes until cooked through.",
+      "Serve with lemon wedges."
+    ],
+    fact: "British chips are usually thicker than the thin fries served in fast-food restaurants.",
+    safety: "Contains fish and wheat. Use separate boards for raw fish."
+  },
+  {
+    id: "doner-kebab",
+    number: 2,
+    title: "Doner Kebab",
+    country: "Turkey",
+    city: "London",
+    icon: "🥙",
+    image: "assets/doner-kebab.jpg",
+    imageAlt: "Thin slices of cooked kebab meat in flatbread with salad.",
+    summary: "Seasoned meat, fresh salad and bread in a popular takeaway.",
+    origin: "Turkish cooking meets Britain's takeaway culture.",
+    history: [
+      "Doner kebab has roots in Turkish cooking, where meat cooks on a rotating spit.",
+      "Turkish and Turkish-Cypriot communities helped make kebabs familiar in Britain.",
+      "Different versions developed across European cities."
+    ],
+    shortRecipe: [
+      "Mix yoghurt, paprika, cumin, garlic, lemon juice, salt and pepper.",
+      "Marinate chicken strips for 20 minutes.",
+      "Cook chicken in a pan for 10–12 minutes until it reaches 75°C.",
+      "Serve in warm flatbread with lettuce, tomato and cucumber."
+    ],
+    fact: "The name 'doner' comes from the Turkish word for turning, describing the rotating spit.",
+    safety: "Contains milk and wheat. Keep raw chicken away from salad."
+  },
+  {
+    id: "jerk-chicken",
+    number: 3,
+    title: "Jerk Chicken",
+    country: "Jamaica",
+    city: "Birmingham",
+    icon: "🍗",
+    image: "assets/jerk-chicken.jpg",
+    imageAlt: "Jerk-style chicken with rice, lime and spring onions.",
+    summary: "Aromatic spices and herbs inspired by Jamaican cooking.",
+    origin: "Jamaican traditions brought to Britain by Caribbean communities.",
+    history: [
+      "Jerk is a Jamaican tradition combining strong seasoning with smoke cooking.",
+      "Allspice and Scotch bonnet chillies are key flavours.",
+      "Birmingham's Caribbean community helped popularise jerk in Britain."
+    ],
+    shortRecipe: [
+      "Mix spring onions, garlic, allspice, thyme, chilli, oil, lime juice, sugar and salt.",
+      "Rub over chicken and marinate for 30 minutes.",
+      "Roast at 200°C for 25–35 minutes until it reaches 75°C.",
+      "Serve with rice and extra lime."
+    ],
+    fact: "Allspice is one spice made from dried berries, not a mixture of spices.",
+    safety: "Wash hands after touching raw chicken or chilli. Do not wash raw chicken."
+  },
+  {
+    id: "chicken-tikka-masala",
+    number: 4,
+    title: "Chicken Tikka Masala",
+    country: "United Kingdom (South Asian influence)",
+    city: "Glasgow",
+    icon: "🍛",
+    image: "assets/chicken-tikka-masala.jpg",
+    imageAlt: "Chicken pieces in a creamy tomato sauce served with rice.",
+    summary: "Spiced chicken in a rich tomato sauce with a debated origin.",
+    origin: "South Asian cooking meets Britain's restaurant culture.",
+    history: [
+      "Chicken tikka is marinated chicken pieces; tikka masala adds a spiced tomato-cream sauce.",
+      "One famous story links it to a Glasgow restaurant, though the exact origin is uncertain.",
+      "It reflects the wider South Asian and British restaurant traditions."
+    ],
+    shortRecipe: [
+      "Marinate chicken in yoghurt and garam masala for 20 minutes.",
+      "Cook onion, garlic, ginger and spices in a pan.",
+      "Add chicken and tomatoes, simmer for 15 minutes.",
+      "Stir in cream and serve with rice."
+    ],
+    fact: "'Tikka' means pieces or chunks. Restaurant versions vary widely.",
+    safety: "Contains milk. Keep raw chicken separate from cooked food."
+  },
+  {
+    id: "spaghetti-bolognese",
+    number: 5,
+    title: "Spaghetti Bolognese",
+    country: "Italy (British adaptation)",
+    city: "London",
+    icon: "🍝",
+    image: "assets/spaghetti-bolognese.jpg",
+    imageAlt: "Spaghetti topped with a tomato and minced beef sauce.",
+    summary: "A British family favourite inspired by Italian meat sauces.",
+    origin: "British-Italian home-cooking adaptation.",
+    history: [
+      "Spaghetti Bolognese is familiar in many British homes.",
+      "It is inspired by Italian ragù but differs from traditional ragù alla bolognese.",
+      "In Bologna, ragù is served with tagliatelle, not spaghetti."
+    ],
+    shortRecipe: [
+      "Cook onion and carrot in oil for 7 minutes.",
+      "Add garlic and minced beef, cook for 8 minutes.",
+      "Add tomatoes, purée and oregano, simmer for 25 minutes.",
+      "Serve with cooked spaghetti and optional cheese."
+    ],
+    fact: "In Italian cooking, pasta shape is chosen to suit the sauce.",
+    safety: "Contains wheat; cheese adds milk. Cook minced meat thoroughly."
+  },
+  {
+    id: "sweet-and-sour-pork",
+    number: 6,
+    title: "Sweet and Sour Pork",
+    country: "China (British-Chinese adaptation)",
+    city: "Liverpool",
+    icon: "🍍",
+    image: "assets/sweet-and-sour-pork.jpg",
+    imageAlt: "Pork with peppers and pineapple in a glossy sweet and sour sauce.",
+    summary: "A colourful dish balancing sweet fruit and a sharp sauce.",
+    origin: "Chinese cooking meets British takeaway traditions.",
+    history: [
+      "Sweet and sour flavours have a long history in Chinese cooking.",
+      "The dish became popular in British Chinese restaurants and takeaways.",
+      "Liverpool has one of Europe's oldest Chinese communities."
+    ],
+    shortRecipe: [
+      "Mix ketchup, vinegar, soy sauce, sugar and water.",
+      "Cook pork pieces in oil for 10 minutes.",
+      "Add onion, pepper, pineapple and sauce, simmer for 5 minutes.",
+      "Thicken with cornflour mixture and serve with rice."
+    ],
+    fact: "Sweet and sour recipes vary between regions and restaurants.",
+    safety: "Contains soy (often wheat). Cook pork thoroughly."
+  }
+];
+
+const byId = new Map(dishes.map(d => [d.id, d]));
+const dialog = document.getElementById("food-dialog");
+const closeButton = document.getElementById("close-dialog");
+const dialogTitle = document.getElementById("dialog-title");
+const dialogCountry = document.getElementById("dialog-country");
+const dialogOrigin = document.getElementById("dialog-origin");
+const dialogImageContainer = document.getElementById("dialog-image-container");
+const dialogHistory = document.getElementById("dialog-history");
+const dialogRecipe = document.getElementById("dialog-recipe");
+const dialogFact = document.getElementById("dialog-fact");
+const dialogSafety = document.getElementById("dialog-safety");
+const listenButton = document.getElementById("listen-button");
+const stopButton = document.getElementById("stop-button");
+const speechStatus = document.getElementById("speech-status");
+
+const speechSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+let currentDish = null;
+let speechVersion = 0;
+let activeUtterance = null;
+
+function createFallback(icon, title) {
+  const div = document.createElement("div");
+  div.className = "fallback";
+  div.setAttribute("role", "img");
+  div.setAttribute("aria-label", title + " — image not available");
+  div.textContent = icon;
+  return div;
+}
+
+function stopSpeech(message = "") {
+  speechVersion += 1;
+  if (speechSupported) {
+    window.speechSynthesis.cancel();
+  }
+  activeUtterance = null;
+  listenButton.disabled = !speechSupported;
+  stopButton.disabled = true;
+  speechStatus.textContent = message;
+}
+
+function openDish(id) {
+  const dish = byId.get(id);
+  if (!dish) return;
+
+  currentDish = dish;
+  stopSpeech();
+
+  dialogTitle.textContent = dish.title;
+  dialogCountry.textContent = dish.country;
+  dialogOrigin.textContent = dish.origin + " · " + dish.city;
+
+  dialogImageContainer.innerHTML = "";
+  const img = document.createElement("img");
+  img.className = "dialog-image";
+  img.alt = dish.imageAlt;
+  img.src = dish.image;
+  img.onerror = () => {
+    img.replaceWith(createFallback(dish.icon, dish.title));
+  };
+  dialogImageContainer.appendChild(img);
+
+  dialogHistory.innerHTML = dish.history.map(p => `<p>${p}</p>`).join("");
+  dialogRecipe.innerHTML = dish.shortRecipe.map(step => `<li>${step}</li>`).join("");
+  dialogFact.textContent = dish.fact;
+  dialogSafety.textContent = dish.safety;
+
+  listenButton.disabled = !speechSupported;
+  speechStatus.textContent = speechSupported
+    ? "Click 'Listen' to hear the story read aloud."
+    : "Text-to-speech is not supported in this browser.";
+
+  dialog.showModal();
+}
+
+function closeDialog() {
+  if (dialog.open) dialog.close();
+}
+
+closeButton.addEventListener("click", closeDialog);
+dialog.addEventListener("click", e => {
+  if (e.target === dialog) closeDialog();
+});
+dialog.addEventListener("close", () => {
+  stopSpeech();
+  currentDish = null;
+});
+
+document.querySelectorAll(".dish-thumbnail").forEach(thumb => {
+  thumb.addEventListener("click", () => openDish(thumb.dataset.dish));
+  thumb.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openDish(thumb.dataset.dish);
+    }
+  });
+});
+
+document.querySelectorAll(".dish-list-button").forEach(btn => {
+  btn.addEventListener("click", () => openDish(btn.dataset.dish));
+});
+
+document.querySelectorAll(".dish-thumbnail img").forEach(img => {
+  img.addEventListener("error", () => {
+    const thumb = img.parentElement;
+    const icon = byId.get(thumb.dataset.dish)?.icon || "🍽️";
+    const fallback = document.createElement("div");
+    fallback.className = "fallback";
+    fallback.textContent = icon;
+    thumb.insertBefore(fallback, img);
+    img.remove();
+  });
+});
+
+listenButton.addEventListener("click", () => {
+  if (!currentDish || !speechSupported) return;
+
+  stopSpeech();
+  const thisVersion = speechVersion;
+  const text = currentDish.title + ". " + currentDish.history.join(" ");
+  const utterance = new SpeechSynthesisUtterance(text);
+  activeUtterance = utterance;
+
+  utterance.lang = "en-GB";
+  utterance.rate = 0.9;
+  utterance.pitch = 1;
+
+  const voices = window.speechSynthesis.getVoices();
+  const englishVoices = voices.filter(voice => /^en(?:-|_)/i.test(voice.lang));
+  const selectedVoice =
+    englishVoices.find(voice => /^en[-_]GB$/i.test(voice.lang) && voice.localService) ||
+    englishVoices.find(voice => voice.localService) ||
+    englishVoices.find(voice => /^en[-_]GB$/i.test(voice.lang)) ||
+    englishVoices[0];
+
+  if (selectedVoice) {
+    utterance.voice = selectedVoice;
+  }
+
+  listenButton.disabled = true;
+  stopButton.disabled = false;
+  speechStatus.textContent = "Starting the English voice…";
+
+  utterance.onstart = () => {
+    if (thisVersion !== speechVersion) return;
+    speechStatus.textContent = "Reading the food story…";
+  };
+
+  utterance.onend = () => {
+    if (thisVersion !== speechVersion) return;
+    activeUtterance = null;
+    listenButton.disabled = false;
+    stopButton.disabled = true;
+    speechStatus.textContent = "Reading finished.";
+  };
+
+  utterance.onerror = () => {
+    if (thisVersion !== speechVersion) return;
+    activeUtterance = null;
+    listenButton.disabled = false;
+    stopButton.disabled = true;
+    speechStatus.textContent = "The voice could not start. You can still read the story.";
+  };
+
+  try {
+    window.speechSynthesis.speak(utterance);
+  } catch (error) {
+    stopSpeech("The voice could not start. You can still read the story.");
+  }
+});
+
+stopButton.addEventListener("click", () => {
+  stopSpeech("Reading stopped.");
+});
+
+window.addEventListener("pagehide", () => {
+  stopSpeech();
+});
+</script>
+</body>
+</html>
